@@ -1,0 +1,327 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  COORDINATOR
+  VIEWER
+}
+
+enum ProjectStatus {
+  PLANNING
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum ModuleStatus {
+  DESIGN
+  READY_FOR_PRODUCTION
+  IN_PRODUCTION
+  QUALITY_CHECK
+  READY_TO_SHIP
+  SHIPPED
+  INSTALLED
+}
+
+enum ProductionRunStatus {
+  PLANNED
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  BLOCKED
+  CANCELLED
+}
+
+enum ShipmentStatus {
+  PLANNED
+  LOADING
+  IN_TRANSIT
+  DELIVERED
+  INSTALLED
+}
+
+enum EstimateProjectType {
+  RESIDENTIAL
+  STUDENT_HOUSING
+  HOTEL
+  HEALTHCARE
+  WORKFORCE_HOUSING
+  MIXED_USE
+  OFFICE
+}
+
+enum EstimateStatus {
+  DRAFT
+  AWAITING_APPROVAL
+  APPROVED
+  CONVERTED
+  ARCHIVED
+}
+
+model User {
+  id        String    @id @default(cuid())
+  name      String
+  email     String    @unique
+  role      UserRole  @default(VIEWER)
+  projects  Project[] @relation("ProjectOwner")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@map("users")
+}
+
+model Project {
+  id             String          @id @default(cuid())
+  name           String
+  code           String          @unique
+  clientName     String
+  siteAddress    String
+  status         ProjectStatus   @default(PLANNING)
+  startDate      DateTime?
+  targetEndDate  DateTime?
+  budgetCents    Int             @default(0)
+  projectType    EstimateProjectType?
+  estimatedProjectCostCents Int   @default(0)
+  estimatedProductionHours Float  @default(0)
+  description    String?
+  ownerId        String
+  owner          User            @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  convertedEstimates Estimate[]  @relation("ConvertedEstimateProject")
+  projectModules ProjectModule[]
+  shipments      Shipment[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([ownerId])
+  @@map("projects")
+}
+
+model Module {
+  id              String          @id @default(cuid())
+  name            String
+  sku             String          @unique
+  description     String?
+  moduleType      String
+  lengthMm        Int
+  widthMm         Int
+  heightMm        Int
+  weightKg        Int
+  unitCostCents   Int             @default(0)
+  productionHours Float           @default(0)
+  status          ModuleStatus    @default(DESIGN)
+  estimateLines   EstimateLine[]
+  planningImportLines PlanningImportLine[]
+  projectModules  ProjectModule[]
+  productionRuns  ProductionRun[]
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@map("modules")
+}
+
+model ProjectModule {
+  id                String           @id @default(cuid())
+  projectId         String
+  moduleId          String
+  project           Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  module            Module           @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  status            ModuleStatus     @default(DESIGN)
+  quantity          Int              @default(1)
+  plannedInstallAt  DateTime?
+  productionRuns    ProductionRun[]
+  shipmentLineItems ShipmentModule[]
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([projectId, moduleId])
+  @@index([projectId])
+  @@index([moduleId])
+  @@map("project_modules")
+}
+
+model ProductionRun {
+  id              String              @id @default(cuid())
+  projectModuleId String?
+  projectModule   ProjectModule?      @relation(fields: [projectModuleId], references: [id], onDelete: Cascade)
+  moduleId        String?
+  module          Module?             @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  shipments       Shipment[]
+  runNumber       String              @unique
+  status          ProductionRunStatus @default(PLANNED)
+  factoryLine     String
+  plannedStartAt  DateTime
+  plannedEndAt    DateTime
+  completedAt     DateTime?
+  quantityPlanned Int
+  productionHours Float               @default(0)
+  quantityPassed  Int                 @default(0)
+  quantityFailed  Int                 @default(0)
+  notes           String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([projectModuleId])
+  @@index([moduleId])
+  @@map("production_runs")
+}
+
+model FactorySettings {
+  id                 String   @id @default(cuid())
+  name               String   @unique @default("default")
+  productionLines    Int      @default(2)
+  workingHoursPerDay Int      @default(8)
+  workingDaysPerWeek Int      @default(5)
+  utilizationTarget  Int      @default(85)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@map("factory_settings")
+}
+
+model Shipment {
+  id              String           @id @default(cuid())
+  projectId       String
+  project         Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  productionRunId String?
+  productionRun   ProductionRun?    @relation(fields: [productionRunId], references: [id], onDelete: SetNull)
+  shipmentNumber  String           @unique
+  carrier         String
+  truckNumber     String           @default("")
+  trackingNumber  String?
+  status          ShipmentStatus   @default(PLANNED)
+  departureDate   DateTime?
+  eta             DateTime?
+  weightKg        Int              @default(0)
+  origin          String
+  destination     String
+  scheduledShipAt DateTime
+  deliveredAt     DateTime?
+  modules         ShipmentModule[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([projectId])
+  @@index([productionRunId])
+  @@map("shipments")
+}
+
+model ShipmentModule {
+  id              String        @id @default(cuid())
+  shipmentId      String
+  projectModuleId String
+  shipment        Shipment      @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  projectModule   ProjectModule @relation(fields: [projectModuleId], references: [id], onDelete: Restrict)
+  quantity        Int           @default(1)
+  createdAt       DateTime      @default(now())
+
+  @@unique([shipmentId, projectModuleId])
+  @@index([projectModuleId])
+  @@map("shipment_modules")
+}
+
+model Estimate {
+  id                         String              @id @default(cuid())
+  name                       String
+  clientName                 String
+  projectType                EstimateProjectType
+  country                    String
+  city                       String
+  numberOfUnits              Int
+  numberOfFloors             Int
+  grossFloorAreaSqm          Int
+  overheadPercent            Int                 @default(12)
+  logisticsMarkupPercent     Int                 @default(8)
+  installationMarkupPercent  Int                 @default(10)
+  profitMarginPercent        Int                 @default(18)
+  status                     EstimateStatus      @default(AWAITING_APPROVAL)
+  convertedProjectId         String?
+  convertedProject           Project?            @relation("ConvertedEstimateProject", fields: [convertedProjectId], references: [id], onDelete: SetNull)
+  lines                      EstimateLine[]
+  planningImports            PlanningImport[]
+  createdAt                  DateTime            @default(now())
+  updatedAt                  DateTime            @updatedAt
+
+  @@index([projectType])
+  @@index([status])
+  @@index([convertedProjectId])
+  @@map("estimates")
+}
+
+model EstimateLine {
+  id              String   @id @default(cuid())
+  estimateId      String
+  moduleId        String
+  estimate        Estimate @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+  module          Module   @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  moduleName      String
+  moduleType      String
+  quantity        Int
+  unitCostCents   Int
+  weightKg        Int
+  productionHours Float
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([estimateId, moduleId])
+  @@index([estimateId])
+  @@index([moduleId])
+  @@map("estimate_lines")
+}
+
+model PlanningImport {
+  id                String              @id @default(cuid())
+  name              String
+  clientName        String
+  projectType       EstimateProjectType
+  country           String
+  city              String
+  sourceName        String?
+  numberOfUnits     Int
+  numberOfFloors    Int
+  grossFloorAreaSqm Float
+  wallAreaSqm       Float
+  floorAreaSqm      Float
+  roofAreaSqm       Float
+  bathroomCount     Int
+  kitchenCount      Int
+  status            String              @default("MODULE_PLAN_CREATED")
+  estimateId        String?
+  estimate          Estimate?           @relation(fields: [estimateId], references: [id], onDelete: SetNull)
+  lines             PlanningImportLine[]
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  @@index([estimateId])
+  @@index([projectType])
+  @@map("planning_imports")
+}
+
+model PlanningImportLine {
+  id               String         @id @default(cuid())
+  planningImportId String
+  moduleId         String
+  planningImport   PlanningImport @relation(fields: [planningImportId], references: [id], onDelete: Cascade)
+  module           Module         @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  moduleName       String
+  moduleSku        String
+  moduleType       String
+  sourceMetric     String
+  quantity         Int
+  unitCostCents    Int
+  weightKg         Int
+  productionHours  Float
+  createdAt        DateTime       @default(now())
+
+  @@unique([planningImportId, moduleId])
+  @@index([moduleId])
+  @@map("planning_import_lines")
+}
