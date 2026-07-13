@@ -67,6 +67,23 @@ enum EstimateStatus {
   ARCHIVED
 }
 
+enum ApartmentStartMode {
+  CLEAN
+  BASIC_LAYOUT
+}
+
+enum ApartmentKitchenStyle {
+  OPEN
+  CLOSED
+  COMPACT
+}
+
+enum ApartmentLivingPreference {
+  COMPACT
+  BALANCED
+  LARGE
+}
+
 model User {
   id        String    @id @default(cuid())
   name      String
@@ -119,6 +136,7 @@ model Module {
   productionHours Float           @default(0)
   status          ModuleStatus    @default(DESIGN)
   estimateLines   EstimateLine[]
+  apartmentTemplateModules ApartmentTemplateModule[]
   planningImportLines PlanningImportLine[]
   projectModules  ProjectModule[]
   productionRuns  ProductionRun[]
@@ -247,6 +265,7 @@ model Estimate {
   convertedProject           Project?            @relation("ConvertedEstimateProject", fields: [convertedProjectId], references: [id], onDelete: SetNull)
   lines                      EstimateLine[]
   planningImports            PlanningImport[]
+  clientApartmentDesigns     ClientApartmentDesign[]
   createdAt                  DateTime            @default(now())
   updatedAt                  DateTime            @updatedAt
 
@@ -324,4 +343,70 @@ model PlanningImportLine {
   @@unique([planningImportId, moduleId])
   @@index([moduleId])
   @@map("planning_import_lines")
+}
+
+model ApartmentTemplate {
+  id                 String                     @id @default(cuid())
+  code               String                     @unique
+  name               String
+  description        String
+  targetAreaSqm      Int
+  minAreaSqm         Int
+  maxAreaSqm         Int
+  bedroomCount       Int
+  bathroomCount      Int
+  kitchenStyle       ApartmentKitchenStyle
+  livingPreference   ApartmentLivingPreference
+  balcony            Boolean                    @default(false)
+  accessibility      Boolean                    @default(false)
+  layoutNotes        String
+  modules            ApartmentTemplateModule[]
+  clientDesigns      ClientApartmentDesign[]
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  @@index([bedroomCount])
+  @@index([targetAreaSqm])
+  @@map("apartment_templates")
+}
+
+model ApartmentTemplateModule {
+  id                 String            @id @default(cuid())
+  apartmentTemplateId String
+  moduleId           String
+  apartmentTemplate  ApartmentTemplate @relation(fields: [apartmentTemplateId], references: [id], onDelete: Cascade)
+  module             Module            @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  quantity           Int
+  createdAt          DateTime          @default(now())
+
+  @@unique([apartmentTemplateId, moduleId])
+  @@index([moduleId])
+  @@map("apartment_template_modules")
+}
+
+model ClientApartmentDesign {
+  id                 String                      @id @default(cuid())
+  customerName       String
+  customerEmail      String?
+  projectName        String
+  startMode          ApartmentStartMode
+  desiredAreaSqm     Int
+  bedroomCount       Int
+  bathroomCount      Int
+  kitchenStyle       ApartmentKitchenStyle
+  livingPreference   ApartmentLivingPreference
+  balcony            Boolean                     @default(false)
+  accessibility      Boolean                     @default(false)
+  notes              String?
+  matchedTemplateId  String
+  matchedTemplate    ApartmentTemplate           @relation(fields: [matchedTemplateId], references: [id], onDelete: Restrict)
+  matchScore         Int
+  estimateId         String?
+  estimate           Estimate?                   @relation(fields: [estimateId], references: [id], onDelete: SetNull)
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @updatedAt
+
+  @@index([matchedTemplateId])
+  @@index([estimateId])
+  @@map("client_apartment_designs")
 }

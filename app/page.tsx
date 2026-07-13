@@ -24,6 +24,7 @@ async function getDashboardMetrics() {
       weightInTransit,
       estimates,
       planningImports,
+      clientApartmentDesigns,
       factorySettings,
       productionHours,
     ] =
@@ -59,6 +60,7 @@ async function getDashboardMetrics() {
         },
       }),
       prisma.planningImport.count(),
+      prisma.clientApartmentDesign.count(),
       prisma.factorySettings.upsert({
         where: { name: "default" },
         update: {},
@@ -96,6 +98,7 @@ async function getDashboardMetrics() {
       connected: true,
       metrics: [
         { label: "Total Estimates", value: estimates.length.toString(), detail: "sales scenarios" },
+        { label: "Client Designs", value: clientApartmentDesigns.toString(), detail: "personalized layouts matched" },
         { label: "Planning Imports", value: planningImports.toString(), detail: "plan-to-module datasets" },
         { label: "Pipeline Value", value: formatCurrency(pipelineValue), detail: "recommended price" },
         { label: "Average Margin", value: formatDecimalPercent(averageMargin), detail: "estimate portfolio" },
@@ -121,6 +124,7 @@ async function getDashboardMetrics() {
       connected: false,
       metrics: [
         { label: "Projects", value: "0", detail: "waiting for database" },
+        { label: "Client Designs", value: "0", detail: "waiting for database" },
         { label: "Planning Imports", value: "0", detail: "waiting for database" },
         { label: "Total Estimates", value: "0", detail: "waiting for database" },
         { label: "Pipeline Value", value: "$0", detail: "waiting for database" },
@@ -163,6 +167,9 @@ export default async function Home() {
             </Link>
             <Link className="nav-link" href="/estimators">
               Estimators
+            </Link>
+            <Link className="nav-link" href="/client-configurator">
+              Client Configurator
             </Link>
             <Link className="nav-link" href="/planning-imports">
               Planning Imports
